@@ -31,7 +31,7 @@ from fastmcp.exceptions import NotFoundError, ToolError
 from fastmcp.server.providers.base import Provider
 from fastmcp.server.transforms import Namespace
 from fastmcp.utilities.async_utils import gather
-from fastmcp.utilities.components import FastMCPComponent
+from fastmcp.utilities.components import FastMCPComponent, _provider_path_tracking
 from fastmcp.utilities.versions import VersionSpec, version_sort_key
 
 if TYPE_CHECKING:
@@ -50,6 +50,11 @@ ProviderErrorStrategy = Literal["warn", "raise"]
 
 
 def _with_provider_path(component: _ComponentT, index: int) -> _ComponentT:
+    tracking = _provider_path_tracking.get()
+    if tracking is None or not tracking.active:
+        return component
+    # Only metadata lookups opt into copies. Dispatch uses the registered
+    # instance so custom components can retain their execution state.
     component = component.model_copy()
     component._provider_path = (index, *component._provider_path)
     return component

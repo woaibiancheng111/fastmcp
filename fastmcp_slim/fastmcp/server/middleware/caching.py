@@ -42,7 +42,7 @@ from fastmcp.tools.base import (
     Tool,
     ToolResult,
 )
-from fastmcp.utilities.components import FastMCPComponent
+from fastmcp.utilities.components import FastMCPComponent, _track_provider_path
 from fastmcp.utilities.logging import get_logger
 from fastmcp.utilities.types import CacheScope, FastMCPBaseModel
 
@@ -579,7 +579,8 @@ class ResponseCachingMiddleware(Middleware):
             ),
         )
 
-        producer = await _tool_producer(context)
+        with _track_provider_path():
+            producer = await _tool_producer(context)
         cached_value = await self._call_tool_cache.get(key=cache_key)
         if cached_value is not None and _same_producer(cached_value.producer, producer):
             return cached_value.unwrap()
@@ -648,7 +649,8 @@ class ResponseCachingMiddleware(Middleware):
         cache_key: str = _make_read_resource_cache_key(
             msg=context.message, auth_key=_get_auth_partition_key()
         )
-        producer = await _resource_producer(context)
+        with _track_provider_path():
+            producer = await _resource_producer(context)
         cached_value = await self._read_resource_cache.get(key=cache_key)
         if cached_value is not None and _same_producer(cached_value.producer, producer):
             return cached_value.unwrap()
@@ -690,7 +692,8 @@ class ResponseCachingMiddleware(Middleware):
             msg=context.message, auth_key=_get_auth_partition_key()
         )
 
-        producer = await _prompt_producer(context)
+        with _track_provider_path():
+            producer = await _prompt_producer(context)
         cached_value = await self._get_prompt_cache.get(key=cache_key)
         if cached_value is not None and _same_producer(cached_value.producer, producer):
             return cached_value.unwrap()

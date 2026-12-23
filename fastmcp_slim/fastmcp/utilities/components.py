@@ -1,6 +1,9 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Generator, Sequence
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass
 from typing import Annotated, Any, ClassVar, Self, TypedDict, cast
 
 from mcp_types import Icon
@@ -11,6 +14,29 @@ from fastmcp.utilities.tasks import TaskConfig
 from fastmcp.utilities.types import FastMCPBaseModel
 
 T = TypeVar("T", default=Any)
+
+
+@dataclass
+class _ProviderPathTracking:
+    active: bool = True
+
+
+_provider_path_tracking: ContextVar[_ProviderPathTracking | None] = ContextVar(
+    "_provider_path_tracking", default=None
+)
+
+
+@contextmanager
+def _track_provider_path() -> Generator[None]:
+    """Collect provenance on lookup copies used for cache validation."""
+    tracking = _ProviderPathTracking()
+    token = _provider_path_tracking.set(tracking)
+    try:
+        yield
+    finally:
+        # Tasks spawned by a lookup can retain its context after it completes.
+        tracking.active = False
+        _provider_path_tracking.reset(token)
 
 
 class FastMCPMeta(TypedDict, total=False):
@@ -123,9 +149,8 @@ class FastMCPComponent(FastMCPBaseModel):
 
     KEY_PREFIX: ClassVar[str] = ""
 
-    # A component key is unique within a provider. Aggregates prepend each
-    # provider's position to distinguish same-key components across mounts.
-    # Private state survives model_copy without changing public MCP identity.
+    # Cache validation copies carry each provider's position to distinguish
+    # same-key components across mounts. The path survives model_copy.
     _provider_path: tuple[int, ...] = PrivateAttr(default=())
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
